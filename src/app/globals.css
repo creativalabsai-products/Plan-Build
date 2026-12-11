@@ -1,0 +1,321 @@
+@import "tailwindcss";
+
+@theme inline {
+  --font-space-grotesk: var(--font-space-grotesk), sans-serif;
+  --font-manrope: var(--font-manrope), sans-serif;
+  --font-instrument-serif: var(--font-instrument-serif), serif;
+}
+
+/* Landing design tokens (spec §3.1, §3.4). `static` emits every variable so inline
+   styles and JS can read them, not only the utilities Tailwind finds in source.
+   Utilities: bg-ink, text-paper, text-signal, border-line-d, ease-expo, desk:… (>=900px). */
+@theme static {
+  --color-ink: #0b0b0b;
+  --color-ink-2: #171012;
+  /* `forest` keeps its utility names but now holds the Burgundy Wine accent. */
+  --color-forest: #5b0f18;
+  --color-paper: #f8f1e7;
+  --color-vellum: #fffaf2;
+  --color-sand: #d6c4af;
+  --color-signal: #e8d2b6; /* only accent; dark surfaces only (1.2:1 on paper) */
+  --color-mint: #f2e4d3;
+  --color-stone: #6d5e55;
+  --color-timber: #9a4b3d;
+  --color-error: #c9786a;
+  --color-line-d: rgba(248, 241, 231, 0.16);
+  --color-line-l: rgba(11, 11, 11, 0.12);
+  --color-glass-l: rgba(255, 250, 242, 0.9);
+  --color-glass-d: rgba(11, 11, 11, 0.62);
+
+  --ease-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-quart: cubic-bezier(0.25, 1, 0.5, 1);
+  --ease-inout: cubic-bezier(0.65, 0, 0.35, 1);
+  --ease-in: cubic-bezier(0.7, 0, 0.84, 0);
+
+  --breakpoint-desk: 900px;
+}
+
+/* Layout tokens (spec §3.3) and the tone-driven progress colour (spec §2.0).
+   z-index ladder: HUD 10 · stage overlays 20 · nav 40 · progress 41 · drawer 45 ·
+   free roam 60 · loader 90 · auth 100. */
+:root {
+  --gutter: clamp(16px, 2.2vw, 40px);
+  --inset: clamp(16px, 5vw, 88px);
+  --stack-bottom: 7svh;
+  --section-pad: clamp(64px, 10vh, 140px);
+  --progress: var(--color-forest);
+}
+
+:root[data-tone="dark"] {
+  --progress: var(--color-signal);
+}
+
+/* Frosted surfaces (spec §3.1). Prefixed for Safari 16. */
+@utility glass-l {
+  background-color: var(--color-glass-l);
+  -webkit-backdrop-filter: blur(14px) saturate(1.2);
+  backdrop-filter: blur(14px) saturate(1.2);
+}
+
+@utility glass-d {
+  background-color: var(--color-glass-d);
+  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(18px);
+}
+
+@layer base {
+  :root {
+    --bg-primary: #0b0b0b;
+    --fg-primary: #f8f1e7;
+    --paper-noise: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)' opacity='0.045'/%3E%3C/svg%3E");
+    --wordmark-noise: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='wordmarkNoise' color-interpolation-filters='sRGB'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23wordmarkNoise)' opacity='0.13'/%3E%3C/svg%3E");
+  }
+
+  body {
+    background-color: var(--bg-primary);
+    color: var(--fg-primary);
+    font-family: var(--font-manrope), -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  }
+
+  /* Keep focused controls clear of the fixed nav pill (bottom 68px phone, 72px desktop). In base so scroll-m-* still wins. */
+  :where(a, button, input, select, textarea, [tabindex]) {
+    scroll-margin-block: 80px 24px;
+  }
+}
+
+/* Typography utility classes */
+.font-display {
+  font-family: var(--font-space-grotesk), sans-serif;
+}
+
+.font-body {
+  font-family: var(--font-manrope), sans-serif;
+}
+
+.font-accent {
+  font-family: var(--font-instrument-serif), serif;
+}
+
+body.portal-shell,
+body.portal-shell .font-body,
+body.portal-shell .font-display,
+body.portal-shell .font-accent,
+body.portal-shell .font-cormorant {
+  font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+body.portal-shell .font-accent,
+body.portal-shell .font-cormorant {
+  font-weight: 600;
+}
+
+.font-anton {
+  font-family: var(--font-anton), sans-serif;
+}
+
+.font-cormorant {
+  font-family: var(--font-cormorant-garamond), serif;
+}
+
+.footer-wordmark {
+  color: #171717;
+  line-height: 1;
+  background-color: #241016;
+  background-image: var(--wordmark-noise);
+  background-size: 140px 140px;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+/* Original hero datum grid, shared by sections with section-specific line colours. */
+.grid-lines {
+  --grid-line-color: rgba(248, 241, 231, 0.09);
+  background-size: calc(100% / 8) 100%;
+  background-image: linear-gradient(
+    to right,
+    var(--grid-line-color) 1px,
+    transparent 1px
+  );
+}
+
+@media (min-width: 1024px) {
+  .grid-lines {
+    background-size: calc(100% / 10) 100%;
+  }
+}
+
+/* Showcase loading screen — the plan draws itself, then a composited sweep runs
+   while the renderer's scene build blocks the main thread. */
+@keyframes loaderDraw {
+  0% {
+    stroke-dashoffset: 1;
+    opacity: 0;
+  }
+  12% {
+    opacity: 1;
+  }
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+}
+
+.loader-line {
+  stroke-dasharray: 1;
+  animation: loaderDraw 1s cubic-bezier(0.25, 1, 0.5, 1) forwards;
+  animation-delay: var(--loader-delay, 0s);
+  opacity: 0;
+}
+
+@keyframes loaderFade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.loader-fade {
+  animation: loaderFade 0.7s ease forwards;
+  animation-delay: var(--loader-delay, 0s);
+  opacity: 0;
+}
+
+@keyframes loaderSweep {
+  0% {
+    transform: translateX(-110%);
+  }
+  100% {
+    transform: translateX(110%);
+  }
+}
+
+.loader-sweep {
+  animation: loaderSweep 1.4s cubic-bezier(0.45, 0, 0.25, 1) infinite;
+}
+
+@keyframes loaderBreathe {
+  0%, 100% {
+    opacity: 0.5;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.loader-breathe {
+  animation: loaderBreathe 2.4s ease-in-out infinite;
+}
+
+@keyframes guideRise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.guide-rise {
+  animation: guideRise 0.5s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* Reduced motion preference */
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Authentication sheet: rises from the bottom, exits upward into the dashboard. */
+.auth-sheet {
+  transform: translate3d(0, 100%, 0);
+  transition: none;
+  will-change: transform;
+}
+
+.auth-sheet[data-state='open'],
+.auth-sheet[data-state='closing'],
+.auth-sheet[data-state='exiting'] {
+  transition: transform 840ms cubic-bezier(0.76, 0, 0.24, 1);
+}
+
+.auth-sheet[data-state='open'] {
+  transform: translate3d(0, 0, 0);
+}
+
+.auth-sheet[data-state='closing'] {
+  transform: translate3d(0, 100%, 0);
+}
+
+.auth-sheet[data-state='exiting'] {
+  transform: translate3d(0, -100%, 0);
+}
+
+/* Keep the scrollbar's width but mute its paint while the overlay is open. */
+html.auth-open {
+  scrollbar-color: transparent #f8f1e7;
+}
+
+html.auth-open,
+html.auth-open body {
+  background-color: #f8f1e7;
+}
+
+/* Faint vertical datum lines with the hero's paper grain, for surfaces that
+   sit behind content rather than being content themselves. */
+.rule-lines {
+  --rule-line-color: rgba(91, 15, 24, 0.06);
+  background-image:
+    var(--paper-noise),
+    linear-gradient(to right, var(--rule-line-color) 1px, transparent 1px);
+  background-size: 200px 200px, calc(100% / 8) 100%;
+  background-attachment: fixed;
+}
+
+@media (min-width: 1024px) {
+  .rule-lines {
+    background-size: 200px 200px, calc(100% / 10) 100%;
+  }
+}
+
+.rule-lines--on-dark {
+  --rule-line-color: rgba(248, 241, 231, 0.08);
+}
+
+body.portal-shell {
+  background-color: #f7f7f7 !important;
+  background-image: none !important;
+}
+
+html:has(body.portal-shell) {
+  background-color: #f7f7f7 !important;
+  background-image: none !important;
+}
+
+/* Keep the black auth inputs black through browser autofill. */
+#crestionlabs-auth input:-webkit-autofill,
+#crestionlabs-auth input:-webkit-autofill:hover,
+#crestionlabs-auth input:-webkit-autofill:focus {
+  -webkit-box-shadow: 0 0 0 1000px #000 inset;
+  -webkit-text-fill-color: #f8f1e7;
+  caret-color: #f8f1e7;
+  transition: background-color 9999s ease-in-out 0s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .auth-sheet,
+  #crestionlabs-auth section,
+  #crestionlabs-auth aside {
+    transition-duration: 0.01ms !important;
+  }
+}
+

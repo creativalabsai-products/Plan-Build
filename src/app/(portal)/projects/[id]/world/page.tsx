@@ -1,0 +1,284 @@
+"use client";
+
+import React, { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
+import DeliveredWorld from "@/components/portal/delivered-world";
+import { LoadingBlock } from "@/components/portal/empty-state";
+import { StatusPill } from "@/components/portal/status-pill";
+import { useProjectWorkspace } from "@/components/portal/workspace-context";
+import { fetchWorld, saveProjectCover, type World } from "@/lib/portal";
+import { syncProductionStatus } from "@/lib/production";
+import { STATUS_DESCRIPTIONS } from "@/lib/production-status";
+import { useSignedUrls } from "@/lib/signed-urls";
+
+export default function ProjectWorldPage() {
+  const { project, refresh } = useProjectWorkspace();
+  const [world, setWorld] = useState<World | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(false);
+  const [copied, setCopied] = useState<"share" | "embed" | null>(null);
+  const [copyError, setCopyError] = useState<string | null>(null);
+  const [stage, setStage] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    void fetchWorld(project.id)
+      .then((nextWorld) => {
+        if (!active) return;
+        setWorld(nextWorld);
+        setLoading(false);
+      })
+      .catch(() => {
+        if (!active) return;
+        setError(true);
+        setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [project.id]);
+
+
+  useEffect(() => {
+    let active = true;
+    const poll = async () => {
+      try {
+        const result = await syncProductionStatus(project.id);
+        if (!active) return;
+        if (result.synced) {
+          setStage(result.stage ?? null);
+          setWorld(await fetchWorld(project.id));
+          if (result.delivered) await refresh();
+        }
+      } catch {
+        // Keep the last known state and try again on the next tick.
+      }
+    };
+    void poll();
+    const timer = window.setInterval(poll, 6000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [project.id, refresh]);
+
+  const collisionPath = world?.glbPath
+    ? `${world.glbPath.slice(0, world.glbPath.lastIndexOf("/"))}/collision.json`
+    : null;
+  const previews = useSignedUrls([world?.previewPath, world?.glbPath, collisionPath]);
+
+  const handleStill = useCallback(
+    async (blob: Blob) => {
+      try {
+        await saveProjectCover(project.id, blob);
+        await refresh();
+      } catch {
+        // The card image is cosmetic; the world itself is delivered either way.
+      }
+    },
+    [project.id, refresh],
+  );
+
+  const copy = async (value: string, kind: "share" | "embed") => {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopyError(null);
+      setCopied(kind);
+      window.setTimeout(() => setCopied(null), 1800);
+    } catch {
+      setCopyError("Your browser blocked copying. Select the link manually.");
+    }
+  };
+
+  if (loading) {
+    return (
+      <div>
+        <LoadingBlock className="h-7 w-48" />
+        <LoadingBlock className="mt-5 h-80 w-full" />
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="rounded-[16px] border border-black/[0.08] bg-white px-5 py-7 shadow-sm">
+        <p className="font-body text-[12px] text-red-700">We couldn&apos;t load the world state.</p>
+      </div>
+    );
+  }
+
+  if (!world || world.status !== "ready" || project.status !== "COMPLETED") {
+    const waiting = ["SUBMITTED", "REVIEWING", "ASSETS_RECEIVED"].includes(project.status);
+    const inProduction = ["PROCESSING", "INTERNAL_REVIEW"].includes(project.status);
+    return (
+      <div>
+        <div className="relative overflow-hidden rounded-[20px] border border-white/10 bg-black px-6 py-12 text-center sm:px-12">
+          <div className="pointer-events-none absolute inset-0 opacity-20">
+            <svg viewBox="0 0 400 200" className="h-full w-full" fill="none" aria-hidden="true">
+              <path d="M40 160h320M80 160V95l45-28 45 28v65M170 160V72l60-34 60 34v88M230 160v-46h52M80 118h90M170 92h120" stroke="#ffffff" strokeWidth="0.7" />
+            </svg>
+          </div>
+          <p className="relative font-body text-[9.5px] uppercase tracking-[0.22em] text-white/50">
+            {project.status === "DRAFT"
+              ? "Awaiting submission"
+              : project.status === "COMPLETED"
+                ? "Delivery pending"
+                : project.status === "CLIENT_REVIEW"
+                  ? "Ready for review"
+                  : waiting
+                    ? "Request received"
+                    : "World in production"}
+          </p>
+          <h2 className="relative mt-4 font-display text-[28px] leading-tight text-white sm:text-[34px]">
+            {project.status === "DRAFT"
+              ? "Your world hasn't started yet."
+              : project.status === "COMPLETED"
+                ? "Delivery details are being prepared."
+                : project.status === "CLIENT_REVIEW"
+                  ? "Your world is ready for review."
+                  : waiting
+                    ? "Your request is with the Plan & Build team."
+                    : inProduction
+                      ? "Your world is being created."
+                      : "Production update available."}
+          </h2>
+          <p className="relative mx-auto mt-3 max-w-[480px] font-body text-[12.5px] leading-6 text-white/70">
+            {STATUS_DESCRIPTIONS[project.status]}
+          </p>
+          <div className="relative mt-6 flex justify-center">
+            <StatusPill status={project.status} />
+          </div>
+          {stage && project.status !== "DRAFT" && (
+            <p className="relative mt-4 font-body text-[11px] text-white/50">
+              Live from production: {stage}.
+            </p>
+          )}
+          {project.status === "DRAFT" && (
+            <Link
+              href={`/projects/new?draft=${project.id}`}
+              className="relative mt-8 inline-flex rounded-[8px] bg-[#1f5e44] px-5 py-2.5 font-body text-[10px] font-semibold uppercase tracking-[0.13em] text-white transition-colors hover:bg-[#164935]"
+            >
+              Continue setup
+            </Link>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  const readyWorld = world;
+  return (
+    <div>
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h2 className="font-accent text-[26px] leading-none text-[#171713]">3D World</h2>
+          <p className="mt-2 font-body text-[12px] text-neutral-500">
+            Your interactive architectural environment.
+          </p>
+        </div>
+        {readyWorld.worldUrl ? (
+          <a
+            href={readyWorld.worldUrl}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex items-center gap-2 rounded-[8px] bg-[#1f5e44] px-5 py-2.5 font-body text-[10px] font-semibold uppercase tracking-[0.13em] text-white transition-colors hover:bg-[#174d37]"
+          >
+            Open World
+            <span aria-hidden="true">↗</span>
+          </a>
+        ) : (
+          <span className="font-body text-[10px] text-neutral-500">Delivery details pending</span>
+        )}
+      </div>
+
+      <div className="relative mt-6 aspect-[16/9] overflow-hidden rounded-[16px] border border-black/[0.08] bg-black">
+        {readyWorld.glbPath && previews[readyWorld.glbPath] ? (
+          <DeliveredWorld
+            glbUrl={previews[readyWorld.glbPath]}
+            collisionUrl={collisionPath ? previews[collisionPath] ?? null : null}
+            onStill={project.coverPath ? undefined : handleStill}
+            className="h-full w-full rounded-[16px]"
+          />
+        ) : readyWorld.previewPath && previews[readyWorld.previewPath] ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={previews[readyWorld.previewPath]}
+            alt={`${project.name} world preview`}
+            className="h-full w-full object-cover"
+          />
+        ) : (
+          <div className="flex h-full w-full items-center justify-center">
+            <span className="font-cormorant text-[28px] uppercase tracking-[0.18em] text-white/60">
+              {project.name}
+            </span>
+          </div>
+        )}
+      </div>
+
+      <div className="mt-6 grid gap-6 lg:grid-cols-[1fr_0.8fr]">
+        <section className="rounded-[16px] border border-black/[0.08] bg-white shadow-sm">
+          <div className="border-b border-black/[0.06] px-5 py-4">
+            <h3 className="font-accent text-[21px] leading-none text-[#171713]">Delivery</h3>
+          </div>
+          <div className="divide-y divide-black/[0.05]">
+            {readyWorld.worldUrl && (
+              <div className="flex items-center justify-between gap-4 px-5 py-3.5">
+                <div>
+                  <p className="font-body text-[11.5px] text-[#171713]">Shareable link</p>
+                  <p className="mt-0.5 max-w-[360px] truncate font-body text-[10px] text-neutral-500">{readyWorld.worldUrl}</p>
+                </div>
+                <button type="button" onClick={() => void copy(readyWorld.worldUrl ?? "", "share")} className="font-body text-[9.5px] uppercase tracking-[0.12em] text-[#1f5e44]">
+                  {copied === "share" ? "Copied" : "Copy"}
+                </button>
+              </div>
+            )}
+            {readyWorld.embedUrl && (
+              <div className="flex items-center justify-between gap-4 px-5 py-3.5">
+                <div>
+                  <p className="font-body text-[11.5px] text-[#171713]">Website embed</p>
+                  <p className="mt-0.5 font-body text-[10px] text-neutral-500">Embed the world in your website.</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    void copy(
+                      `<iframe src="${readyWorld.embedUrl}" width="100%" height="640" style="border:0" allow="fullscreen; pointer-lock; keyboard-map" allowfullscreen></iframe>`,
+                      "embed",
+                    )
+                  }
+                  className="font-body text-[9.5px] uppercase tracking-[0.12em] text-[#1f5e44]"
+                >
+                  {copied === "embed" ? "Copied" : "Copy embed"}
+                </button>
+              </div>
+            )}
+            {!readyWorld.worldUrl && !readyWorld.embedUrl && (
+              <p className="px-5 py-5 font-body text-[11.5px] text-neutral-500">
+                Delivery options will appear here when your world is published.
+              </p>
+            )}
+          </div>
+          {copyError && <p className="px-5 pb-4 font-body text-[11px] text-red-600">{copyError}</p>}
+        </section>
+
+        <section className="rounded-[16px] border border-black/[0.08] bg-white shadow-sm">
+          <div className="border-b border-black/[0.06] px-5 py-4">
+            <h3 className="font-accent text-[21px] leading-none text-[#171713]">World Logs</h3>
+          </div>
+          <div className="px-5 py-2">
+            {[
+              { label: "Project", value: project.name },
+              { label: "Status", value: "World ready" },
+              { label: "Location", value: project.location },
+            ].map((item) => (
+              <div key={item.label} className="flex items-baseline justify-between gap-4 border-b border-black/[0.05] py-3 last:border-b-0">
+                <span className="font-body text-[9px] uppercase tracking-[0.12em] text-neutral-500">{item.label}</span>
+                <span className="text-right font-body text-[11.5px] text-[#3f3b33]">{item.value}</span>
+              </div>
+            ))}
+          </div>
+        </section>
+      </div>
+    </div>
+  );
+}
